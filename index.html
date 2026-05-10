@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تطبيق الدرس التفاعلي - النسخة النهائية</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Cairo', sans-serif;
+    background: #E8F0FE;
+    color: #333;
+    overflow: hidden;
+    height: 100vh; width: 100vw;
+    direction: rtl;
+  }
+
+  /* ===== Z-INDEX HIERARCHY FIX ===== */
+  .header { z-index: 1001; }
+  .tabs-wrapper { z-index: 999; }
+  .main-content { z-index: 100; }
+  .drawing-canvas { z-index: 2000; } /* Above content */
+  .bottom-panel { z-index: 2500; }   /* Above canvas */
+  .modal-overlay { z-index: 5000; }
+
+  .header {
+    position: fixed; top: 0; right: 0; left: 0;
+    background: linear-gradient(135deg, #1a237e 0%, #283593 50%, #1565C0 100%);
+    border-bottom: 3px solid #4285F4;
+    padding: 8px 25px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 4px 20px rgba(26,35,126,0.3);
+    height: 95px; transition: transform 0.4s cubic-bezier(0.4,0,0.2,1);
+  }
+  body.header-collapsed .header { transform: translateY(calc(-100% + 32px)); }
+  body.header-collapsed .header-main-content { opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+  .header-main-content { width: 100%; transition: opacity 0.3s; }
+  .header-strip {
+    position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px;
+    color: rgba(255,255,255,0.7); font-size: 12px; cursor: pointer;
+    opacity: 0; transition: opacity 0.3s; pointer-events: auto;
+  }
+  body.header-collapsed .header-strip { opacity: 1; }
+  .header-strip:hover { color: #fff; }
+  .header-right { text-align: right; flex: 1; }
+  .header-section { font-size:13px; color:#90CAF9; font-weight:600; display:flex; align-items:center; gap:6px; }
+  .header-school { font-size:14px; color:#FFD54F; font-weight:700; margin-top:1px; }
+  .header-lesson-title {
+    font-size:24px; font-weight:900; color:#fff; margin-top:2px;
+    text-shadow:0 2px 8px rgba(0,0,0,0.3); line-height:1.2;
+  }
+
+  .tabs-wrapper {
+    position: fixed; top: 95px; right: 0; left: 0; z-index: 999;
+    background: #fff;
+    border-bottom: 2px solid #D3D3D3;
+    transition: top 0.4s cubic-bezier(0.4,0,0.2,1);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  }
+  body.header-collapsed .tabs-wrapper { top: 32px; }
+  .tabs-container {
+    display: flex; align-items: center; padding: 0 10px;
+    overflow-x: auto; overflow-y: hidden; height: 42px;
+  }
+  .tabs-container::-webkit-scrollbar { height: 3px; }
+  .tabs-container::-webkit-scrollbar-thumb { background: #4285F4; border-radius: 3px; }
+  .tab-btn {
+    padding: 8px 12px; background: transparent; border: none;
+    color: #666; font-family:'Cairo',sans-serif; font-size:13px; font-weight:700; cursor:pointer;
+    border-bottom: 3px solid transparent; position: relative; transition: all 0.3s ease;
+    white-space: nowrap; display: flex; align-items: center; gap: 6px; height: 100%;
+  }
+  .tab-btn:hover { color:#1565C0; background:rgba(66,133,244,0.08); }
+  .tab-btn.active { color:#1565C0; border-bottom-color:#4285F4; background:rgba(66,133,244,0.1); }
+  .tab-btn .tab-icon { font-size: 15px; }
+  .tab-btn .tab-name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+  .tab-delete-btn {
+    width: 16px; height: 16px; border-radius: 4px; background: rgba(234,67,53,0.1);
+    border: 1px solid rgba(234,67,53,0.3); color: #EA4335; font-size: 9px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s; margin-right: 4px; opacity: 0;
+  }
+  .tab-btn:hover .tab-delete-btn { opacity: 1; }
+  .tab-delete-btn:hover { background: #EA4335; color: #fff; transform: scale(1.1); }
+  .add-tab-btn {
+    padding: 8px 10px; background: rgba(66,133,244,0.1); border: 1px dashed rgba(66,133,244,0.4);
+    color: #1565C0; font-size: 16px; cursor: pointer; border-radius: 6px; margin: 6px;
+    transition: all 0.3s ease; display: flex; align-items: center; justify-content: center; flex-shrink: 0; height: 28px; width: 28px;
+  }
+  .add-tab-btn:hover { background: rgba(66,133,244,0.2); border-color: #4285F4; }
+  .tabs-spacer { flex: 1; }
+  .tab-ctrl-btn {
+    width: 32px; height: 32px; border-radius: 6px;
+    border: 1px solid rgba(21,101,192,0.3); background: rgba(21,101,192,0.08);
+    color: #1565C0; font-size: 14px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.3s ease; margin: 4px 2px; flex-shrink: 0;
+  }
+  .tab-ctrl-btn:hover { background: rgba(21,101,192,0.15); transform: scale(1.05); }
+
+  .main-content {
+    position: fixed; top: 137px; bottom: 60px; right: 0; left: 0;
+    z-index: 100; overflow-y: auto; padding: 20px;
+    transition: top 0.4s cubic-bezier(0.4,0,0.2,1);
+  }
+  body.header-collapsed .main-content { top: 74px; }
+  .tab-content { display:none; flex-direction:column; height:100%; animation: fadeIn 0.3s ease; }
+  .tab-content.active { display:flex; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:translateY(0)} }
+  
+  .content-box {
+    background:#fff; border:1px solid #D3D3D3;
+    border-radius:12px; padding:20px; min-height:150px; margin-bottom:15px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+  
+  /* ===== IMPROVED: Large Clear Text ===== */
+  .content-box[contenteditable="true"] {
+    cursor: text; outline: none;
+    line-height: 2;
+    font-size: 26px; /* تم التكبير هنا */
+    color: #111; /* لون داكن واضح */
+    font-weight: 700; /* خط عريض */
+  }
+  .content-box[contenteditable="true"]:focus {
+    border-color:#4285F4; box-shadow: 0 0 0 3px rgba(66,133,244,0.15);
+  }
+
+  /* ===== LARGE OBJECTIVES TITLE ===== */
+  .objectives-title {
+    font-size: 38px; font-weight: 900; color: #1565C0;
+    text-align: center; margin-bottom: 25px; padding: 12px 20px;
+    background: linear-gradient(135deg, rgba(66,133,244,0.08), rgba(21,101,192,0.05));
+    border-radius: 15px; border: 2px dashed rgba(66,133,244,0.3);
+    text-shadow: 0 2px 4px rgba(0,0,0,0.08);
+    display: flex; align-items: center; justify-content: center; gap: 15px;
+  }
+  .objectives-title .title-icon { font-size: 44px; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.15)); }
+
+  /* ===== ACCORDION OBJECTIVES ===== */
+  .accordion-container { width: 100%; }
+  .accordion-item {
+    background:#fff; border: 2px solid #D3D3D3; border-radius: 14px;
+    margin-bottom: 12px; overflow: hidden; transition: all 0.3s;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05); position: relative;
+  }
+  .accordion-item:hover { border-color: #4285F4; box-shadow: 0 4px 16px rgba(66,133,244,0.12); }
+  .accordion-item.open { border-color: #4285F4; box-shadow: 0 4px 20px rgba(66,133,244,0.18); }
+
+  .accordion-header {
+    padding: 16px 20px; cursor: pointer; display: flex;
+    justify-content: space-between; align-items: center;
+    transition: background 0.2s; min-height: 65px;
+  }
+  .accordion-item.open .accordion-header {
+    background: linear-gradient(90deg, rgba(66,133,244,0.1), transparent);
+    border-bottom: 1px solid rgba(66,133,244,0.2);
+  }
+
+  .obj-title {
+    font-size: 24px; font-weight: 800; color: #1a237e;
+    flex: 1; display: flex; align-items: center; gap: 12px;
+  }
+  .obj-title .obj-icon { font-size: 28px; flex-shrink: 0; }
+  .obj-title .obj-text {
+    outline: none; cursor: text; min-width: 120px;
+    padding: 4px 8px; border-radius: 8px; transition: background 0.2s; background: transparent;
+    font-size: 24px; font-weight: 800; color: #1a237e;
+  }
+  .obj-title .obj-text:hover { background: rgba(66,133,244,0.06); }
+  .obj-title .obj-text:focus { background: rgba(66,133,244,0.12); box-shadow: 0 0 0 2px rgba(66,133,244,0.3); }
+
+  .accordion-actions { display: flex; align-items: center; gap: 8px; margin-right: 12px; }
+  .obj-del-btn {
+    width: 36px; height: 36px; border-radius: 8px;
+    background: rgba(234,67,53,0.1); border: 1px solid rgba(234,67,53,0.3);
+    color: #EA4335; font-size: 16px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s; opacity: 0.6;
+  }
+  .accordion-item:hover .obj-del-btn { opacity: 1; }
+  .obj-del-btn:hover { background: #EA4335; color: #fff; transform: scale(1.1); }
+  .obj-number {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: linear-gradient(135deg, #4285F4, #1565C0);
+    color: #fff; font-size: 14px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .accordion-arrow { transition: transform 0.3s ease; font-size: 18px; color: #4285F4; margin-right: 10px; pointer-events: none; }
+  .accordion-item.open .accordion-arrow { transform:rotate(180deg); }
+
+  .accordion-body { max-height:0; overflow:hidden; transition:max-height 0.4s ease,padding 0.4s ease; padding:0 20px; }
+  .accordion-item.open .accordion-body { max-height:400px; padding:18px 20px; }
+
+  .add-objective-btn {
+    width: 100%; padding: 18px; border-radius: 14px;
+    border: 2px dashed rgba(66,133,244,0.4); background: rgba(66,133,244,0.05);
+    color: #1565C0; font-family: 'Cairo', sans-serif; font-size: 20px; font-weight: 700;
+    cursor: pointer; transition: all 0.3s ease; display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px;
+  }
+  .add-objective-btn:hover {
+    background: rgba(66,133,244,0.12); border-color: #4285F4;
+    transform: translateY(-2px); box-shadow: 0 6px 20px rgba(66,133,244,0.2);
+  }
+  .add-objective-btn .plus-circle {
+    width: 40px; height: 40px; border-radius: 50%;
+    background: linear-gradient(135deg, #4285F4, #1565C0);
+    color: #fff; font-size: 24px; display: flex; align-items: center; justify-content: center; font-weight: 900; flex-shrink: 0;
+  }
+
+  .iframe-container { flex:1; border-radius:10px; overflow:hidden; background:#000; position:relative; border:1px solid #D3D3D3; }
+  .iframe-container iframe { width:100%; height:100%; border:none; position:absolute; top:0; left:0; }
+  .iframe-placeholder { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#888; background:#f5f5f5; padding:20px; text-align:center; }
+  .iframe-open-btn { margin-top:15px; padding:10px 20px; background:#34A853; border:none; border-radius:8px; color:#fff; font-weight:700; cursor:pointer; }
+  .iframe-open-btn:hover { background:#2E7D32; }
+
+  /* ===== BOTTOM PANEL ===== */
+  .bottom-panel {
+    position:fixed; bottom:0; right:0; left:0; z-index:2500;
+    background:#fff; border-top:2px solid #D3D3D3;
+    transition:transform 0.3s cubic-bezier(0.4,0,0.2,1); transform:translateY(calc(100% - 45px));
+    box-shadow: 0 -2px 12px rgba(0,0,0,0.1);
+  }
+  .bottom-panel.open { transform:translateY(0); }
+  .panel-toggle {
+    width:100%; height:45px; background:transparent; border:none; color:#1565C0;
+    font-family:'Cairo',sans-serif; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;
+  }
+  .panel-content { padding:10px 15px 20px; display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; }
+  .tool-group { display:flex; align-items:center; gap:6px; background:#f8f9fa; padding:8px 12px; border-radius:8px; border:1px solid #e0e0e0; }
+
+  .pen-toggle-btn { width:44px; height:44px; border-radius:50%; background:rgba(52,168,83,0.1); border:2px solid #34A853; color:#34A853; font-size:20px; cursor:pointer; transition:all 0.2s; }
+  .pen-toggle-btn:hover { background:rgba(52,168,83,0.2); }
+  .pen-toggle-btn.active { background:#34A853; color:#fff; box-shadow:0 0 18px rgba(52,168,83,0.5); }
+
+  .pen-stop-container { position: relative; width: 44px; height: 44px; display: none; align-items: center; justify-content: center; }
+  .pen-stop-container.show { display: flex; }
+  .pen-stop-btn {
+    width:44px; height:44px; border-radius:50%;
+    background: linear-gradient(135deg, #EA4335, #c62828);
+    color: #fff; border: 2px solid transparent;
+    font-size: 18px; font-weight: 700;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: all 0.25s cubic-bezier(0.4,0,0.2,1); position: relative; z-index: 3000;
+  }
+  .pen-stop-btn:hover { transform: scale(1.15); box-shadow: 0 0 20px rgba(234,67,53,0.6); border-color: #fff; }
+  .pen-stop-arrow { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0); width: 50px; height: 50px; border: 2px solid rgba(234,67,53,0.4); border-radius: 50%; transition: transform 0.3s ease; pointer-events: none; z-index: 2999; }
+  .pen-stop-container:hover .pen-stop-arrow { transform: translate(-50%, -50%) scale(1); border-color: rgba(234,67,53,0.6); }
+  .pen-stop-container:hover .pen-stop-btn { animation: penStopBounce 0.4s ease; }
+  @keyframes penStopBounce { 0%{transform:scale(1)} 30%{transform:scale(1.2)} 50%{transform:scale(0.95)} 100%{transform:scale(1.15)} }
+  .pen-stop-container::after { content: 'إيقاف القلم'; position: absolute; bottom: -28px; left: 50%; transform: translateX(-50%) translateY(5px); background: #333; color: #fff; padding: 3px 10px; border-radius: 4px; font-size: 11px; white-space: nowrap; opacity: 0; transition: all 0.25s ease; pointer-events: none; z-index: 10; }
+  .pen-stop-container:hover::after { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .color-palette { display:flex; gap:4px; align-items:center; flex-wrap: wrap; }
+  .ww-color { width:26px; height:26px; border-radius:6px; cursor:pointer; border:2px solid transparent; transition: all 0.2s ease; }
+  .ww-color:hover { transform: scale(1.25); z-index: 1; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+  .ww-color.active { border-color: #333; box-shadow: 0 0 0 2px rgba(0,0,0,0.2); transform: scale(1.15); }
+  .ww-color[data-color="#EA4335"] { background: #EA4335; }
+  .ww-color[data-color="#FBBC05"] { background: #FBBC05; }
+  .ww-color[data-color="#34A853"] { background: #34A853; }
+  .ww-color[data-color="#4285F4"] { background: #4285F4; }
+  .ww-color[data-color="#9C27B0"] { background: #9C27B0; }
+  .ww-color[data-color="#FF6F00"] { background: #FF6F00; }
+  .ww-color[data-color="#00BCD4"] { background: #00BCD4; }
+  .ww-color[data-color="#795548"] { background: #795548; }
+  .ww-color[data-color="#000000"] { background: #000; }
+  .ww-color[data-color="#FFFFFF"] { background: #fff; border-color: #ccc; }
+  .ww-color-custom { width:26px; height:26px; border-radius:6px; cursor:pointer; border:2px dashed rgba(0,0,0,0.2); overflow:hidden; position:relative; background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red); }
+  .ww-color-custom input[type="color"] { position:absolute; top:-5px; left:-5px; width:40px; height:40px; border:none; cursor:pointer; opacity:0; }
+
+  .size-slider { width:90px; accent-color:#4285F4; cursor:pointer; }
+  .size-display { width:24px; text-align:center; font-size:12px; color:#1565C0; font-weight:700; }
+  .act-btn { padding:6px 10px; border-radius:6px; border:none; cursor:pointer; font-weight:700; font-family:'Cairo'; font-size:11px; white-space: nowrap; transition: all 0.2s; }
+  .btn-clear { background:rgba(234,67,53,0.15); color:#EA4335; border:1px solid rgba(234,67,53,0.3); }
+  .btn-clear:hover { background:#EA4335; color:#fff; }
+  .btn-eraser { background:rgba(255,111,0,0.15); color:#FF6F00; border:1px solid rgba(255,111,0,0.3); }
+  .btn-eraser:hover { background:#FF6F00; color:#fff; }
+  .btn-eraser.active { background:#FF6F00; color:#fff; }
+  .btn-undo { background:rgba(21,101,192,0.15); color:#1565C0; border:1px solid rgba(21,101,192,0.3); }
+  .btn-undo:hover { background:#1565C0; color:#fff; }
+
+  .drawing-canvas { position:fixed; inset:0; z-index:2000; cursor:none; display:none; touch-action:none; }
+  .drawing-canvas.active { display:block; }
+  .pen-cursor { position:fixed; pointer-events:none; z-index:2001; display:none; transform:translate(-50%,-50%); }
+  .pen-cursor.active { display:block; }
+  .pen-dot { width:4px; height:4px; background:currentColor; border-radius:50%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); box-shadow:0 0 5px currentColor; }
+  .pen-ring { border:1px solid currentColor; border-radius:50%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); opacity:0.5; }
+
+  .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:5000; display:none; align-items:center; justify-content:center; backdrop-filter:blur(4px); }
+  .modal-overlay.show { display:flex; }
+  .modal-box { background:#fff; border:2px solid #4285F4; border-radius:15px; padding:25px; width:90%; max-width:450px; animation: popIn 0.2s ease; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+  @keyframes popIn { from{transform:scale(0.9);opacity:0} to{transform:scale(1);opacity:1} }
+  .modal-actions { display:flex; gap:10px; margin-top:15px; }
+  .modal-btn { flex:1; padding:12px; border-radius:8px; border:none; font-weight:700; font-family:'Cairo'; cursor:pointer; transition: all 0.2s; }
+  .btn-confirm { background:#4285F4; color:#fff; }
+  .btn-confirm:hover { background:#1565C0; }
+  .btn-cancel { background:#f5f5f5; color:#666; border:1px solid #ddd; }
+  .btn-cancel:hover { background:#e0e0e0; }
+  .modal-type-btn { flex:1; padding:12px; border-radius:8px; border:2px solid #e0e0e0; background:#f8f9fa; color:#666; font-family:'Cairo',sans-serif; font-size:13px; font-weight:700; cursor:pointer; transition:all 0.3s; text-align:center; }
+  .modal-type-btn:hover { border-color:#4285F4; color:#1565C0; }
+  .modal-type-btn.active { border-color:#4285F4; background:rgba(66,133,244,0.1); color:#1565C0; }
+  .modal-type-btn .type-icon { font-size:24px; display:block; margin-bottom:4px; }
+</style>
+</head>
+<body>
+
+<div class="header" id="mainHeader">
+  <div class="header-main-content">
+    <div class="header-right">
+      <div class="header-section">🧪 قسم الكيمياء</div>
+      <div class="header-school">🏫 مدرسة ناصر بن عبدالله العطية للبنين</div>
+      <div class="header-lesson-title" contenteditable="true" id="lessonTitle">عنوان الدرس</div>
+    </div>
+  </div>
+  <div class="header-strip" id="headerStrip"><span>▲ إظهار العنوان</span></div>
+</div>
+
+<div class="tabs-wrapper">
+  <div class="tabs-container" id="tabsContainer">
+    <button class="tab-btn active" data-tab="objectives"><span class="tab-icon">🎯</span><span class="tab-name">الأهداف</span></button>
+    <button class="add-tab-btn" id="addTabBtn">＋</button>
+    <div class="tabs-spacer"></div>
+    <button class="tab-ctrl-btn" id="btnFullscreen" title="ملء الشاشة">⛶</button>
+    <button class="tab-ctrl-btn" id="btnCollapseHeader" title="طي العنوان">⬆</button>
+  </div>
+</div>
+
+<div class="main-content" id="mainContent">
+  <div class="tab-content active" id="tab-objectives">
+    <div class="objectives-title"><span class="title-icon">🎯</span><span>أهداف الدرس</span></div>
+    <div class="accordion-container" id="objectivesContainer"></div>
+    <button class="add-objective-btn" id="addObjectiveBtn"><div class="plus-circle">+</div><span>إضافة هدف جديد</span></button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="addTabModal">
+  <div class="modal-box">
+    <h3 style="color:#1565C0; text-align:center; margin-bottom:15px;">➕ تبويب جديد</h3>
+    <input type="text" id="newTabName" placeholder="اسم التبويب" style="width:100%; padding:10px; margin-bottom:10px; background:#f8f9fa; border:1px solid #D3D3D3; color:#333; border-radius:5px; font-family:'Cairo';">
+    <div style="margin-bottom:10px;"><label style="color:#666;font-size:13px;">نوع المحتوى:</label></div>
+    <div style="display:flex; gap:8px; margin-bottom:15px;">
+      <button class="modal-type-btn active" data-type="youtube"><span class="type-icon">📺</span>يوتيوب</button>
+      <button class="modal-type-btn" data-type="website"><span class="type-icon">🌐</span>موقع</button>
+      <button class="modal-type-btn" data-type="text"><span class="type-icon">📄</span>نص حر</button>
+    </div>
+    <input type="text" id="newTabUrl" placeholder="رابط يوتيوب" style="width:100%; padding:10px; background:#f8f9fa; border:1px solid #D3D3D3; color:#333; border-radius:5px; direction:ltr; font-family:'Cairo';">
+    <div class="modal-actions">
+      <button class="modal-btn btn-confirm" id="modalConfirmBtn">✅ إضافة</button>
+      <button class="modal-btn btn-cancel" id="modalCancelBtn">❌ إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<canvas class="drawing-canvas" id="drawingCanvas"></canvas>
+<div class="pen-cursor" id="penCursor"><div class="pen-dot"></div><div class="pen-ring"></div></div>
+
+<div class="bottom-panel" id="bottomPanel">
+  <button class="panel-toggle" id="panelToggle">✏️ أدوات القلم ▲</button>
+  <div class="panel-content">
+    <div class="tool-group"><button class="pen-toggle-btn" id="penToggle">✏️</button></div>
+    <div class="tool-group">
+      <div class="pen-stop-container" id="penStopContainer">
+        <div class="pen-stop-arrow"></div>
+        <button class="pen-stop-btn" id="penStopBtn" title="إيقاف القلم">✖</button>
+      </div>
+    </div>
+    <div class="tool-group">
+      <div class="color-palette" id="colorPalette">
+        <div class="ww-color active" data-color="#EA4335"></div>
+        <div class="ww-color" data-color="#FBBC05"></div>
+        <div class="ww-color" data-color="#34A853"></div>
+        <div class="ww-color" data-color="#4285F4"></div>
+        <div class="ww-color" data-color="#9C27B0"></div>
+        <div class="ww-color" data-color="#FF6F00"></div>
+        <div class="ww-color" data-color="#00BCD4"></div>
+        <div class="ww-color" data-color="#795548"></div>
+        <div class="ww-color" data-color="#000000"></div>
+        <div class="ww-color" data-color="#FFFFFF"></div>
+        <div class="ww-color-custom"><input type="color" id="colorPicker"></div>
+      </div>
+    </div>
+    <div class="tool-group">
+      <span style="color:#666;font-size:11px;font-weight:600;">الحجم</span>
+      <input type="range" class="size-slider" id="sizeSlider" min="2" max="20" value="4">
+      <div class="size-display" id="sizeDisplay">4</div>
+    </div>
+    <div class="tool-group">
+      <button class="act-btn btn-eraser" id="eraserBtn">🧹 ممحاة</button>
+      <button class="act-btn btn-undo" id="undoBtn">↩️</button>
+      <button class="act-btn btn-clear" id="clearBtn">🗑️</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // === ELEMENTS ===
+  const canvas = document.getElementById('drawingCanvas');
+  const ctx = canvas.getContext('2d');
+  const penCursor = document.getElementById('penCursor');
+  const penStopContainer = document.getElementById('penStopContainer');
+  const penStopBtn = document.getElementById('penStopBtn');
+  const penToggle = document.getElementById('penToggle');
+  const eraserBtn = document.getElementById('eraserBtn');
+  const sizeSlider = document.getElementById('sizeSlider');
+  const sizeDisplay = document.getElementById('sizeDisplay');
+  const objectivesContainer = document.getElementById('objectivesContainer');
+  const STORAGE_KEY = 'lessonTabs_final_v1';
+
+  // === STATE ===
+  let drawing = false, active = false, erasing = false;
+  let color = '#EA4335', size = 4;
+  let lastX, lastY, strokes = [], currentStroke = [];
+  let newTabType = 'youtube';
+  let objectives = [];
+
+  function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; redraw(); }
+  window.addEventListener('resize', resizeCanvas); resizeCanvas();
+  document.addEventListener('fullscreenchange', resizeCanvas);
+  document.addEventListener('webkitfullscreenchange', resizeCanvas);
+
+  // === HEADER ===
+  document.getElementById('btnCollapseHeader').onclick = function() {
+    document.body.classList.toggle('header-collapsed');
+    this.textContent = document.body.classList.contains('header-collapsed') ? '⬇' : '⬆';
+  };
+  document.getElementById('headerStrip').onclick = () => document.getElementById('btnCollapseHeader').click();
+  document.getElementById('btnFullscreen').onclick = () => {
+    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{});
+  };
+
+  // === TABS ===
+  document.getElementById('tabsContainer').addEventListener('click', e => {
+    const del = e.target.closest('.tab-delete-btn');
+    const ctrl = e.target.closest('.tab-ctrl-btn');
+    const tab = e.target.closest('.tab-btn');
+    if (del) {
+      e.stopPropagation();
+      if(confirm('حذف التبويب؟')) {
+        const b=del.closest('.tab-btn');
+        document.getElementById('tab-'+b.dataset.tab)?.remove();
+        b.remove();
+        if(!document.querySelector('.tab-btn.active') && document.querySelector('.tab-btn')) document.querySelector('.tab-btn').click();
+        saveAll();
+      }
+      return;
+    }
+    if (ctrl) return;
+    if (tab) {
+      document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('tab-'+tab.dataset.tab)?.classList.add('active');
+    }
+  });
+
+  // === MODAL ===
+  document.getElementById('addTabBtn').onclick = () => {
+    document.getElementById('addTabModal').classList.add('show');
+    selectTabType(document.querySelector('.modal-type-btn'));
+    document.getElementById('newTabName').value='';
+    document.getElementById('newTabUrl').value='';
+  };
+  document.getElementById('modalCancelBtn').onclick = closeModal;
+  document.querySelector('.modal-overlay').addEventListener('click', e => { if(e.target===e.currentTarget) closeModal(); });
+  function closeModal() { document.getElementById('addTabModal').classList.remove('show'); }
+
+  function selectTabType(btn) {
+    document.querySelectorAll('.modal-type-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    newTabType=btn.dataset.type;
+    const i=document.getElementById('newTabUrl');
+    if(newTabType==='text'){i.style.display='none';}else{i.style.display='block'; i.placeholder=newTabType==='youtube'?'رابط يوتيوب':'https://example.com';}
+  }
+  document.querySelectorAll('.modal-type-btn').forEach(b=>b.onclick=()=>selectTabType(b));
+
+  // === YOUTUBE & TAB CREATION ===
+  function getYoutubeEmbed(url) { if(!url) return null; const p=[/youtu\.be\/([a-zA-Z0-9_-]{11})/,/youtube\.com\/watch\?v=([a-zA-Z0-9_-]{11})/,/youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/,/youtube\.com\/v\/([a-zA-Z0-9_-]{11})/]; for(let r of p){const m=url.match(r);if(m)return `https://www.youtube.com/embed/${m[1]}?rel=0`;} return null; }
+  function createTabContent(type,name,url){
+    if(type==='text') return `<div class="content-box" contenteditable="true"><p>${name}</p></div>`;
+    if(type==='youtube'){const e=getYoutubeEmbed(url);if(e)return `<div class="iframe-container"><div class="iframe-placeholder"><div style="font-size:40px;margin-bottom:10px;">📺</div><p>جاري التحميل...</p></div><iframe src="${e}" allowfullscreen onload="this.previousElementSibling.style.display='none'" onerror="showErr(this,'${url}')"></iframe></div>`;return `<div class="iframe-container"><div class="iframe-placeholder"><div style="font-size:40px;margin-bottom:10px;">❌</div><p>رابط غير صحيح</p><button class="iframe-open-btn" onclick="window.open('${url}','_blank')">فتح</button></div></div>`;}
+    if(type==='website'){const u=url.startsWith('http')?url:'https://'+url;return `<div class="iframe-container"><div class="iframe-placeholder"><div style="font-size:40px;margin-bottom:10px;">🌐</div><p>جاري التحميل...</p><button class="iframe-open-btn" onclick="window.open('${u}','_blank')">🔗 فتح</button></div><iframe src="${u}" allowfullscreen onload="this.previousElementSibling.style.display='none'" onerror="showErr(this,'${u}')"></iframe></div>`;}
+    return '';
+  }
+  document.getElementById('modalConfirmBtn').onclick = function() {
+    const n=document.getElementById('newTabName').value.trim()||'تبويب جديد';
+    const u=document.getElementById('newTabUrl').value.trim();
+    const id='tab-'+Date.now();
+    const btn=document.createElement('button'); btn.className='tab-btn'; btn.dataset.tab=id.split('-')[1]; btn.dataset.type=newTabType; btn.dataset.url=u; btn.dataset.name=n;
+    const ic=newTabType==='youtube'?'📺':newTabType==='website'?'🌐':'📄';
+    btn.innerHTML=`<span class="tab-icon">${ic}</span><span class="tab-name">${n}</span><div class="tab-delete-btn">✕</div>`;
+    document.getElementById('addTabBtn').before(btn);
+    const d=document.createElement('div'); d.className='tab-content'; d.id=id;
+    d.innerHTML=createTabContent(newTabType,n,u);
+    document.getElementById('mainContent').appendChild(d);
+    btn.click(); closeModal(); saveAll();
+  };
+  function showErr(iframe,url){const p=iframe.previousElementSibling;if(p){p.innerHTML=`<div style="font-size:40px;margin-bottom:10px;">⚠️</div><p>الموقع يمنع التضمين</p><button class="iframe-open-btn" onclick="window.open('${url}','_blank')">🔗 فتح</button>`;p.style.display='flex';iframe.style.display='none';}}
+
+  // ===== OBJECTIVES SYSTEM =====
+  function renderObjectives() {
+    objectivesContainer.innerHTML = '';
+    objectives.forEach((obj, index) => {
+      const item = document.createElement('div');
+      item.className = 'accordion-item' + (obj.open ? ' open' : '');
+      item.dataset.id = obj.id;
+      item.innerHTML = `
+        <div class="accordion-header">
+          <div class="obj-title">
+            <span class="obj-icon">🎯</span>
+            <span class="obj-text" contenteditable="true">${obj.title}</span>
+          </div>
+          <div class="accordion-actions">
+            <span class="obj-number">${index+1}</span>
+            <button class="obj-del-btn" title="حذف">✖</button>
+            <span class="accordion-arrow">▼</span>
+          </div>
+        </div>
+        <div class="accordion-body">
+          <div class="content-box" contenteditable="true">${obj.content}</div>
+        </div>
+      `;
+      
+      // FIXED: Separate toggle logic to avoid conflict with editable text
+      const header = item.querySelector('.accordion-header');
+      header.addEventListener('click', (e) => {
+        if(e.target.closest('.obj-text')) return; // Don't toggle if editing text
+        item.classList.toggle('open');
+        obj.open = item.classList.contains('open');
+        saveObjectives();
+      });
+
+      // FIXED: Direct listeners for edits
+      item.querySelector('.obj-text').addEventListener('input', e => { obj.title = e.target.innerText; saveObjectives(); });
+      item.querySelector('.content-box').addEventListener('input', e => { obj.content = e.target.innerHTML; saveObjectives(); });
+      
+      // Delete objective
+      item.querySelector('.obj-del-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if(confirm('حذف هذا الهدف؟')) {
+          objectives = objectives.filter(o => o.id !== obj.id);
+          renderObjectives(); saveObjectives();
+        }
+      });
+
+      objectivesContainer.appendChild(item);
+    });
+  }
+
+  document.getElementById('addObjectiveBtn').onclick = () => {
+    const id = 'obj-' + Date.now();
+    objectives.push({ id, title: 'الهدف ' + (objectives.length + 1), content: 'اكتب الوصف هنا...', open: true });
+    renderObjectives(); saveObjectives();
+  };
+
+  function saveObjectives() { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}'), objectives })); }
+  function loadObjectives() {
+    const d = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    objectives = d.objectives?.length ? d.objectives : [
+      { id:'obj-1', title:'الهدف الأول', content:'اكتب هنا...', open:true },
+      { id:'obj-2', title:'الهدف الثاني', content:'اكتب هنا...', open:false },
+      { id:'obj-3', title:'الهدف الثالث', content:'اكتب هنا...', open:false }
+    ];
+    renderObjectives();
+  }
+
+  // === SAVE/LOAD ALL ===
+  function saveAll() {
+    const t=[]; document.querySelectorAll('.tab-btn[data-tab]').forEach(b=>{ if(b.dataset.tab!=='objectives') t.push({id:b.dataset.tab,name:b.dataset.name,type:b.dataset.type,url:b.dataset.url}); });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({tabs:t, title:document.getElementById('lessonTitle').innerText, objectives}));
+  }
+  function loadAll() {
+    loadObjectives();
+    const d = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    if(d.title) document.getElementById('lessonTitle').innerText = d.title;
+    if(d.tabs?.length) {
+      d.tabs.forEach(t=>{
+        const b=document.createElement('button'); b.className='tab-btn'; b.dataset.tab=t.id; b.dataset.type=t.type; b.dataset.url=t.url; b.dataset.name=t.name;
+        const ic=t.type==='youtube'?'📺':t.type==='website'?'🌐':'📄';
+        b.innerHTML=`<span class="tab-icon">${ic}</span><span class="tab-name">${t.name}</span><div class="tab-delete-btn">✕</div>`;
+        document.getElementById('addTabBtn').before(b);
+        const dv=document.createElement('div'); dv.className='tab-content'; dv.id=t.id; dv.innerHTML=createTabContent(t.type,t.name,t.url);
+        document.getElementById('mainContent').appendChild(dv);
+      });
+    }
+  }
+  document.getElementById('lessonTitle').addEventListener('input', saveAll);
+
+  // === PEN CONTROLS ===
+  function updateState() {
+    canvas.classList.toggle('active', active);
+    penCursor.classList.toggle('active', active);
+    penStopContainer.classList.toggle('show', active);
+    penToggle.classList.toggle('active', active);
+    eraserBtn.classList.toggle('active', erasing);
+  }
+
+  penToggle.onclick = () => { active = !active; erasing = false; updateState(); };
+  
+  penStopBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    active = false; erasing = false; updateState();
+  });
+
+  eraserBtn.onclick = () => { if(active){ erasing = !erasing; updateState(); } };
+  document.getElementById('panelToggle').onclick = () => document.getElementById('bottomPanel').classList.toggle('open');
+  sizeSlider.oninput = () => { size = parseInt(sizeSlider.value); sizeDisplay.textContent = size; };
+
+  document.querySelectorAll('.ww-color').forEach(dot => {
+    dot.onclick = () => {
+      color = dot.dataset.color; erasing = false; updateState();
+      document.querySelectorAll('.ww-color').forEach(d=>d.classList.remove('active'));
+      dot.classList.add('active');
+    };
+  });
+  document.getElementById('colorPicker').onchange = (e) => {
+    color = e.target.value; erasing = false; updateState();
+    document.querySelectorAll('.ww-color').forEach(d=>d.classList.remove('active'));
+  };
+
+  // === DRAWING ENGINE ===
+  function start(e) { if(!active) return; drawing=true; const p=e.touches?e.touches[0]:e; lastX=p.clientX; lastY=p.clientY; currentStroke=[{x:lastX,y:lastY,c:erasing?'#eraser':color,s:size,e:erasing}]; }
+  function move(e) { const p=e.touches?e.touches[0]:e; penCursor.style.left=p.clientX+'px'; penCursor.style.top=p.clientY+'px'; if(!drawing||!active) return; e.preventDefault(); ctx.beginPath(); ctx.moveTo(lastX,lastY); ctx.lineTo(p.clientX,p.clientY); if(erasing){ ctx.globalCompositeOperation='destination-out'; ctx.lineWidth=size*5; } else { ctx.globalCompositeOperation='source-over'; ctx.strokeStyle=color; ctx.lineWidth=size; ctx.shadowBlur=3; ctx.shadowColor=color; } ctx.stroke(); currentStroke.push({x:p.clientX,y:p.clientY,c:erasing?'#eraser':color,s:size,e:erasing}); lastX=p.clientX; lastY=p.clientY; }
+  function end() { if(drawing){ strokes.push(currentStroke); currentStroke=[]; drawing=false; ctx.beginPath(); ctx.globalCompositeOperation='source-over'; ctx.shadowBlur=0; } }
+
+  canvas.addEventListener('mousedown', start); canvas.addEventListener('mousemove', move); canvas.addEventListener('mouseup', end);
+  canvas.addEventListener('touchstart', start, {passive:false}); canvas.addEventListener('touchmove', move, {passive:false}); canvas.addEventListener('touchend', end);
+
+  function redraw() { ctx.clearRect(0,0,canvas.width,canvas.height); strokes.forEach(s=>{ if(s.length<2) return; ctx.beginPath(); ctx.moveTo(s[0].x,s[0].y); for(let i=1;i<s.length;i++){ ctx.lineTo(s[i].x,s[i].y); ctx.globalCompositeOperation=s[i].e?'destination-out':'source-over'; ctx.strokeStyle=s[i].e?'black':s[i].c; ctx.lineWidth=s[i].e?s[i].s*5:s[i].s; ctx.stroke(); ctx.beginPath(); ctx.moveTo(s[i].x,s[i].y); } }); ctx.globalCompositeOperation='source-over'; }
+
+  document.getElementById('undoBtn').onclick = () => { if(strokes.length){ strokes.pop(); redraw(); } };
+  document.getElementById('clearBtn').onclick = () => { strokes=[]; redraw(); };
+
+  document.addEventListener('keydown', e => {
+    if(e.key==='Escape' && active) { active=false; erasing=false; updateState(); }
+    if(e.ctrlKey && e.key==='z') { e.preventDefault(); document.getElementById('undoBtn').click(); }
+  });
+
+  window.addEventListener('load', loadAll);
+</script>
+</body>
+</html>
