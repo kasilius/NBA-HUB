@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>تطبيق الدرس التفاعلي - النسخة النهائية</title>
+<title>تطبيق الدرس التفاعلي - النسخة المستقرة النهائية</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap');
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -16,13 +16,22 @@
     direction: rtl;
   }
 
-  /* ===== Z-INDEX HIERARCHY FIX ===== */
+  /* ===== Z-INDEX HIERARCHY ===== */
   .header { z-index: 1001; }
   .tabs-wrapper { z-index: 999; }
   .main-content { z-index: 100; }
-  .drawing-canvas { z-index: 2000; } /* Above content */
-  .bottom-panel { z-index: 2500; }   /* Above canvas */
+  
+  /* 🎨 Canvas الرسم - الطبقة الشفافة الموحدة */
+  .drawing-canvas {
+    position: fixed; inset: 0; z-index: 2000; cursor: none;
+    pointer-events: none; /* ✅ افتراضي: يسمح بالنقر على كل شيء تحته */
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  .drawing-canvas.active { pointer-events: auto !important; cursor: none !important; } /* ✅ عند التفعيل: يمسك الأحداث */
+  
+  .bottom-panel { z-index: 2500; }
   .modal-overlay { z-index: 5000; }
+  .pen-cursor { z-index: 2001; }
 
   .header {
     position: fixed; top: 0; right: 0; left: 0;
@@ -115,20 +124,14 @@
     border-radius:12px; padding:20px; min-height:150px; margin-bottom:15px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.06);
   }
-  
-  /* ===== IMPROVED: Large Clear Text ===== */
   .content-box[contenteditable="true"] {
     cursor: text; outline: none;
-    line-height: 2;
-    font-size: 26px; /* تم التكبير هنا */
-    color: #111; /* لون داكن واضح */
-    font-weight: 700; /* خط عريض */
+    line-height: 2; font-size: 26px; color: #111; font-weight: 700;
   }
   .content-box[contenteditable="true"]:focus {
     border-color:#4285F4; box-shadow: 0 0 0 3px rgba(66,133,244,0.15);
   }
 
-  /* ===== LARGE OBJECTIVES TITLE ===== */
   .objectives-title {
     font-size: 38px; font-weight: 900; color: #1565C0;
     text-align: center; margin-bottom: 25px; padding: 12px 20px;
@@ -139,7 +142,6 @@
   }
   .objectives-title .title-icon { font-size: 44px; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.15)); }
 
-  /* ===== ACCORDION OBJECTIVES ===== */
   .accordion-container { width: 100%; }
   .accordion-item {
     background:#fff; border: 2px solid #D3D3D3; border-radius: 14px;
@@ -235,6 +237,10 @@
   .pen-toggle-btn:hover { background:rgba(52,168,83,0.2); }
   .pen-toggle-btn.active { background:#34A853; color:#fff; box-shadow:0 0 18px rgba(52,168,83,0.5); }
 
+  .text-toggle-btn { width:44px; height:44px; border-radius:50%; background:rgba(66,133,244,0.1); border:2px solid #4285F4; color:#4285F4; font-size:20px; cursor:pointer; transition:all 0.2s; }
+  .text-toggle-btn:hover { background:rgba(66,133,244,0.2); }
+  .text-toggle-btn.active { background:#4285F4; color:#fff; box-shadow:0 0 18px rgba(66,133,244,0.5); }
+
   .pen-stop-container { position: relative; width: 44px; height: 44px; display: none; align-items: center; justify-content: center; }
   .pen-stop-container.show { display: flex; }
   .pen-stop-btn {
@@ -250,7 +256,7 @@
   .pen-stop-container:hover .pen-stop-arrow { transform: translate(-50%, -50%) scale(1); border-color: rgba(234,67,53,0.6); }
   .pen-stop-container:hover .pen-stop-btn { animation: penStopBounce 0.4s ease; }
   @keyframes penStopBounce { 0%{transform:scale(1)} 30%{transform:scale(1.2)} 50%{transform:scale(0.95)} 100%{transform:scale(1.15)} }
-  .pen-stop-container::after { content: 'إيقاف القلم'; position: absolute; bottom: -28px; left: 50%; transform: translateX(-50%) translateY(5px); background: #333; color: #fff; padding: 3px 10px; border-radius: 4px; font-size: 11px; white-space: nowrap; opacity: 0; transition: all 0.25s ease; pointer-events: none; z-index: 10; }
+  .pen-stop-container::after { content: 'إيقاف'; position: absolute; bottom: -28px; left: 50%; transform: translateX(-50%) translateY(5px); background: #333; color: #fff; padding: 3px 10px; border-radius: 4px; font-size: 11px; white-space: nowrap; opacity: 0; transition: all 0.25s ease; pointer-events: none; z-index: 10; }
   .pen-stop-container:hover::after { opacity: 1; transform: translateX(-50%) translateY(0); }
 
   .color-palette { display:flex; gap:4px; align-items:center; flex-wrap: wrap; }
@@ -281,12 +287,11 @@
   .btn-undo { background:rgba(21,101,192,0.15); color:#1565C0; border:1px solid rgba(21,101,192,0.3); }
   .btn-undo:hover { background:#1565C0; color:#fff; }
 
-  .drawing-canvas { position:fixed; inset:0; z-index:2000; cursor:none; display:none; touch-action:none; }
-  .drawing-canvas.active { display:block; }
-  .pen-cursor { position:fixed; pointer-events:none; z-index:2001; display:none; transform:translate(-50%,-50%); }
+  .pen-cursor { position:fixed; pointer-events:none; display:none; transform:translate(-50%,-50%); }
   .pen-cursor.active { display:block; }
   .pen-dot { width:4px; height:4px; background:currentColor; border-radius:50%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); box-shadow:0 0 5px currentColor; }
   .pen-ring { border:1px solid currentColor; border-radius:50%; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); opacity:0.5; }
+  .pen-cursor.text-mode .pen-ring { border-style: dashed; border-width: 2px; }
 
   .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:5000; display:none; align-items:center; justify-content:center; backdrop-filter:blur(4px); }
   .modal-overlay.show { display:flex; }
@@ -302,6 +307,9 @@
   .modal-type-btn:hover { border-color:#4285F4; color:#1565C0; }
   .modal-type-btn.active { border-color:#4285F4; background:rgba(66,133,244,0.1); color:#1565C0; }
   .modal-type-btn .type-icon { font-size:24px; display:block; margin-bottom:4px; }
+  
+  .text-cursor-blink { animation: textCursorBlink 1s infinite; }
+  @keyframes textCursorBlink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 </style>
 </head>
 <body>
@@ -335,6 +343,7 @@
   </div>
 </div>
 
+<!-- النافذة المنبثقة -->
 <div class="modal-overlay" id="addTabModal">
   <div class="modal-box">
     <h3 style="color:#1565C0; text-align:center; margin-bottom:15px;">➕ تبويب جديد</h3>
@@ -357,13 +366,14 @@
 <div class="pen-cursor" id="penCursor"><div class="pen-dot"></div><div class="pen-ring"></div></div>
 
 <div class="bottom-panel" id="bottomPanel">
-  <button class="panel-toggle" id="panelToggle">✏️ أدوات القلم ▲</button>
+  <button class="panel-toggle" id="panelToggle">✏️ أدوات الرسم ▲</button>
   <div class="panel-content">
-    <div class="tool-group"><button class="pen-toggle-btn" id="penToggle">✏️</button></div>
+    <div class="tool-group"><button class="pen-toggle-btn" id="penToggle" title="تفعيل القلم">✏️</button></div>
+    <div class="tool-group"><button class="text-toggle-btn" id="textToggle" title="وضع الكتابة">🔤</button></div>
     <div class="tool-group">
       <div class="pen-stop-container" id="penStopContainer">
         <div class="pen-stop-arrow"></div>
-        <button class="pen-stop-btn" id="penStopBtn" title="إيقاف القلم">✖</button>
+        <button class="pen-stop-btn" id="penStopBtn" title="إيقاف">✖</button>
       </div>
     </div>
     <div class="tool-group">
@@ -383,261 +393,405 @@
     </div>
     <div class="tool-group">
       <span style="color:#666;font-size:11px;font-weight:600;">الحجم</span>
-      <input type="range" class="size-slider" id="sizeSlider" min="2" max="20" value="4">
-      <div class="size-display" id="sizeDisplay">4</div>
+      <input type="range" class="size-slider" id="sizeSlider" min="2" max="30" value="6">
+      <div class="size-display" id="sizeDisplay">6</div>
     </div>
     <div class="tool-group">
-      <button class="act-btn btn-eraser" id="eraserBtn">🧹 ممحاة</button>
-      <button class="act-btn btn-undo" id="undoBtn">↩️</button>
-      <button class="act-btn btn-clear" id="clearBtn">🗑️</button>
+      <button class="act-btn btn-eraser" id="eraserBtn" title="ممحاة">🧹</button>
+      <button class="act-btn btn-undo" id="undoBtn" title="تراجع">↩️</button>
+      <button class="act-btn btn-clear" id="clearBtn" title="مسح الكل">🗑️</button>
     </div>
   </div>
 </div>
 
 <script>
-  // === ELEMENTS ===
+  // === عناصر الـ DOM ===
   const canvas = document.getElementById('drawingCanvas');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: true });
   const penCursor = document.getElementById('penCursor');
   const penStopContainer = document.getElementById('penStopContainer');
   const penStopBtn = document.getElementById('penStopBtn');
   const penToggle = document.getElementById('penToggle');
+  const textToggle = document.getElementById('textToggle');
   const eraserBtn = document.getElementById('eraserBtn');
   const sizeSlider = document.getElementById('sizeSlider');
   const sizeDisplay = document.getElementById('sizeDisplay');
   const objectivesContainer = document.getElementById('objectivesContainer');
-  const STORAGE_KEY = 'lessonTabs_final_v1';
+  const STORAGE_KEY = 'lessonTabs_stable_v4';
 
-  // === STATE ===
-  let drawing = false, active = false, erasing = false;
-  let color = '#EA4335', size = 4;
-  let lastX, lastY, strokes = [], currentStroke = [];
-  let newTabType = 'youtube';
-  let objectives = [];
+  // === الحالة العامة ===
+  let isActive = false, isDrawing = false, isTextMode = false, isErasing = false;
+  let currentColor = '#EA4335', currentSize = 6, currentFont = '36px Cairo';
+  let lastX = 0, lastY = 0, strokes = [], currentStroke = null;
+  let newTabType = 'youtube', objectives = [];
 
-  function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; redraw(); }
-  window.addEventListener('resize', resizeCanvas); resizeCanvas();
-  document.addEventListener('fullscreenchange', resizeCanvas);
-  document.addEventListener('webkitfullscreenchange', resizeCanvas);
+  // === 1. ضبط الحجم بدون كسر الإحداثيات ===
+  function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    redraw();
+  }
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  window.addEventListener('resize', resizeCanvas);
 
-  // === HEADER ===
-  document.getElementById('btnCollapseHeader').onclick = function() {
-    document.body.classList.toggle('header-collapsed');
-    this.textContent = document.body.classList.contains('header-collapsed') ? '⬇' : '⬆';
-  };
-  document.getElementById('headerStrip').onclick = () => document.getElementById('btnCollapseHeader').click();
-  document.getElementById('btnFullscreen').onclick = () => {
-    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{});
-  };
+  // === تحديث واجهة المستخدم ===
+  function updateUI() {
+    canvas.classList.toggle('active', isActive);
+    penCursor.classList.toggle('active', isActive);
+    penCursor.classList.toggle('text-mode', isTextMode);
+    penCursor.style.color = isErasing ? '#EA4335' : currentColor;
+    penStopContainer.classList.toggle('show', isActive);
+    penToggle.classList.toggle('active', isActive && !isTextMode);
+    textToggle.classList.toggle('active', isActive && isTextMode);
+    eraserBtn.classList.toggle('active', isErasing);
+    document.body.style.cursor = isActive ? 'none' : 'default';
+  }
 
-  // === TABS ===
-  document.getElementById('tabsContainer').addEventListener('click', e => {
-    const del = e.target.closest('.tab-delete-btn');
-    const ctrl = e.target.closest('.tab-ctrl-btn');
-    const tab = e.target.closest('.tab-btn');
-    if (del) {
-      e.stopPropagation();
-      if(confirm('حذف التبويب؟')) {
-        const b=del.closest('.tab-btn');
-        document.getElementById('tab-'+b.dataset.tab)?.remove();
-        b.remove();
-        if(!document.querySelector('.tab-btn.active') && document.querySelector('.tab-btn')) document.querySelector('.tab-btn').click();
-        saveAll();
+  function toggleDrawing(enabled) {
+    isActive = enabled;
+    if (!enabled) { isDrawing = false; isTextMode = false; isErasing = false; currentStroke = null; penCursor.classList.remove('text-cursor-blink'); }
+    updateUI();
+  }
+
+  function toggleTextMode(enabled) {
+    if (!isActive) return;
+    isTextMode = enabled;
+    isErasing = false;
+    if (enabled) { isDrawing = false; currentStroke = null; }
+    updateUI();
+  }
+
+  // === 2. نظام الرسم/الكتابة الموحد ===
+  function startStroke(x, y) {
+    if (!isActive) return;
+    if (isTextMode) {
+      isDrawing = true;
+      currentStroke = { type: 'text', x, y, content: '', font: currentFont, color: currentColor, size: currentSize };
+      penCursor.classList.add('text-cursor-blink');
+    } else {
+      isDrawing = true;
+      currentStroke = { type: 'path', points: [{x, y}], color: isErasing ? '#eraser' : currentColor, size: isErasing ? currentSize * 4 : currentSize, erasing: isErasing };
+    }
+  }
+
+  function endStroke() {
+    if (!isDrawing || !currentStroke) { isDrawing = false; return; }
+    if (currentStroke.type === 'text') {
+      if (currentStroke.content.trim()) { strokes.push({ ...currentStroke }); saveDrawing(); }
+      penCursor.classList.remove('text-cursor-blink');
+    } else if (currentStroke.type === 'path' && currentStroke.points.length > 1) {
+      strokes.push({ ...currentStroke }); saveDrawing();
+    }
+    isDrawing = false; currentStroke = null; redraw();
+  }
+
+  function redraw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    strokes.forEach(stroke => {
+      if (stroke.type === 'text') {
+        ctx.font = stroke.font; ctx.fillStyle = stroke.color; ctx.textBaseline = 'top';
+        ctx.fillText(stroke.content, stroke.x, stroke.y);
+      } else if (stroke.type === 'path' && stroke.points.length >= 2) {
+        ctx.beginPath(); ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+        for (let i = 1; i < stroke.points.length; i++) ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
+        if (stroke.erasing) {
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.strokeStyle = 'rgba(0,0,0,1)'; ctx.lineWidth = stroke.size;
+        } else {
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.size;
+          ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.shadowBlur = 2; ctx.shadowColor = stroke.color;
+        }
+        ctx.stroke(); ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'source-over';
       }
+    });
+  }
+
+  // === 3. معالجة الأحداث (إحداثيات موحدة وآمنة) ===
+  function getEventPos(e) {
+    const t = e.touches ? e.touches[0] : e;
+    return { x: t.clientX, y: t.clientY };
+  }
+
+  function handleStart(e) {
+    if (!isActive) return;
+    e.preventDefault();
+    const pos = getEventPos(e);
+    if (isTextMode && !isDrawing) {
+      if (currentStroke?.type === 'text') endStroke();
+      startStroke(pos.x, pos.y);
+    } else if (!isTextMode) {
+      startStroke(pos.x, pos.y);
+    }
+  }
+
+  function handleMove(e) {
+    if (!isActive) return;
+    const pos = getEventPos(e);
+    penCursor.style.left = pos.x + 'px';
+    penCursor.style.top = pos.y + 'px';
+    
+    if (!isDrawing || !currentStroke) return;
+    e.preventDefault();
+
+    if (currentStroke.type === 'path') {
+      currentStroke.points.push({ x: pos.x, y: pos.y });
+      const pts = currentStroke.points;
+      if (pts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[pts.length - 2].x, pts[pts.length - 2].y);
+        ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+        if (currentStroke.erasing) {
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.strokeStyle = 'rgba(0,0,0,1)';
+          ctx.lineWidth = currentStroke.size;
+        } else {
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.strokeStyle = currentStroke.color;
+          ctx.lineWidth = currentStroke.size;
+          ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        }
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    } else if (currentStroke.type === 'text') {
+      redraw();
+      if (currentStroke.content) {
+        ctx.font = currentStroke.font; ctx.fillStyle = currentStroke.color;
+        ctx.textBaseline = 'top';
+        ctx.fillText(currentStroke.content, currentStroke.x, currentStroke.y);
+      }
+    }
+  }
+
+  function handleEnd() { if (isDrawing) endStroke(); }
+
+  // ربط الأحداث مرة واحدة فقط
+  canvas.addEventListener('mousedown', handleStart);
+  canvas.addEventListener('mousemove', handleMove);
+  canvas.addEventListener('mouseup', handleEnd);
+  canvas.addEventListener('mouseleave', handleEnd);
+  canvas.addEventListener('touchstart', handleStart, { passive: false });
+  canvas.addEventListener('touchmove', handleMove, { passive: false });
+  canvas.addEventListener('touchend', handleEnd);
+  canvas.addEventListener('contextmenu', e => { if (isActive) e.preventDefault(); });
+
+  // === 4. لوحة المفاتيح ===
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if (isTextMode && currentStroke) { currentStroke = null; isDrawing = false; penCursor.classList.remove('text-cursor-blink'); redraw(); }
+      else if (isActive) toggleDrawing(false);
       return;
     }
-    if (ctrl) return;
-    if (tab) {
-      document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
-      document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
-      tab.classList.add('active');
-      document.getElementById('tab-'+tab.dataset.tab)?.classList.add('active');
+    if (e.ctrlKey && e.key === 'z') { e.preventDefault(); undo(); return; }
+    
+    if (isTextMode && isDrawing && currentStroke?.type === 'text') {
+      if (['Enter', 'Backspace'].includes(e.key)) e.preventDefault();
+      if (e.key === 'Enter') { endStroke(); return; }
+      if (e.key === 'Backspace') {
+        currentStroke.content = currentStroke.content.slice(0, -1);
+        redraw();
+        if (currentStroke.content) { ctx.font = currentStroke.font; ctx.fillStyle = currentStroke.color; ctx.textBaseline = 'top'; ctx.fillText(currentStroke.content, currentStroke.x, currentStroke.y); }
+        return;
+      }
+      if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        currentStroke.content += e.key;
+        redraw();
+        ctx.font = currentStroke.font; ctx.fillStyle = currentStroke.color; ctx.textBaseline = 'top'; ctx.fillText(currentStroke.content, currentStroke.x, currentStroke.y);
+      }
     }
   });
 
-  // === MODAL ===
-  document.getElementById('addTabBtn').onclick = () => {
-    document.getElementById('addTabModal').classList.add('show');
-    selectTabType(document.querySelector('.modal-type-btn'));
-    document.getElementById('newTabName').value='';
-    document.getElementById('newTabUrl').value='';
-  };
-  document.getElementById('modalCancelBtn').onclick = closeModal;
-  document.querySelector('.modal-overlay').addEventListener('click', e => { if(e.target===e.currentTarget) closeModal(); });
-  function closeModal() { document.getElementById('addTabModal').classList.remove('show'); }
+  // === أزرار التحكم ===
+  penToggle.onclick = () => { if (!isActive) { toggleDrawing(true); toggleTextMode(false); } else if (isTextMode) toggleTextMode(false); else toggleDrawing(false); };
+  textToggle.onclick = () => { if (!isActive) { toggleDrawing(true); toggleTextMode(true); } else toggleTextMode(!isTextMode); };
+  penStopBtn.onclick = (e) => { e.stopPropagation(); toggleDrawing(false); };
+  eraserBtn.onclick = () => { if (!isActive || isTextMode) return; isErasing = !isErasing; updateUI(); };
+  sizeSlider.oninput = () => { currentSize = parseInt(sizeSlider.value); sizeDisplay.textContent = currentSize; currentFont = `${Math.max(20, currentSize * 6)}px Cairo`; };
 
-  function selectTabType(btn) {
-    document.querySelectorAll('.modal-type-btn').forEach(b=>b.classList.remove('active'));
-    btn.classList.add('active');
-    newTabType=btn.dataset.type;
-    const i=document.getElementById('newTabUrl');
-    if(newTabType==='text'){i.style.display='none';}else{i.style.display='block'; i.placeholder=newTabType==='youtube'?'رابط يوتيوب':'https://example.com';}
-  }
-  document.querySelectorAll('.modal-type-btn').forEach(b=>b.onclick=()=>selectTabType(b));
+  document.querySelectorAll('.ww-color').forEach(dot => { dot.onclick = () => { currentColor = dot.dataset.color; isErasing = false; updateUI(); document.querySelectorAll('.ww-color').forEach(d => d.classList.remove('active')); dot.classList.add('active'); }; });
+  document.getElementById('colorPicker').onchange = (e) => { currentColor = e.target.value; isErasing = false; updateUI(); document.querySelectorAll('.ww-color').forEach(d => d.classList.remove('active')); };
 
-  // === YOUTUBE & TAB CREATION ===
-  function getYoutubeEmbed(url) { if(!url) return null; const p=[/youtu\.be\/([a-zA-Z0-9_-]{11})/,/youtube\.com\/watch\?v=([a-zA-Z0-9_-]{11})/,/youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/,/youtube\.com\/v\/([a-zA-Z0-9_-]{11})/]; for(let r of p){const m=url.match(r);if(m)return `https://www.youtube.com/embed/${m[1]}?rel=0`;} return null; }
-  function createTabContent(type,name,url){
-    if(type==='text') return `<div class="content-box" contenteditable="true"><p>${name}</p></div>`;
-    if(type==='youtube'){const e=getYoutubeEmbed(url);if(e)return `<div class="iframe-container"><div class="iframe-placeholder"><div style="font-size:40px;margin-bottom:10px;">📺</div><p>جاري التحميل...</p></div><iframe src="${e}" allowfullscreen onload="this.previousElementSibling.style.display='none'" onerror="showErr(this,'${url}')"></iframe></div>`;return `<div class="iframe-container"><div class="iframe-placeholder"><div style="font-size:40px;margin-bottom:10px;">❌</div><p>رابط غير صحيح</p><button class="iframe-open-btn" onclick="window.open('${url}','_blank')">فتح</button></div></div>`;}
-    if(type==='website'){const u=url.startsWith('http')?url:'https://'+url;return `<div class="iframe-container"><div class="iframe-placeholder"><div style="font-size:40px;margin-bottom:10px;">🌐</div><p>جاري التحميل...</p><button class="iframe-open-btn" onclick="window.open('${u}','_blank')">🔗 فتح</button></div><iframe src="${u}" allowfullscreen onload="this.previousElementSibling.style.display='none'" onerror="showErr(this,'${u}')"></iframe></div>`;}
-    return '';
-  }
-  document.getElementById('modalConfirmBtn').onclick = function() {
-    const n=document.getElementById('newTabName').value.trim()||'تبويب جديد';
-    const u=document.getElementById('newTabUrl').value.trim();
-    const id='tab-'+Date.now();
-    const btn=document.createElement('button'); btn.className='tab-btn'; btn.dataset.tab=id.split('-')[1]; btn.dataset.type=newTabType; btn.dataset.url=u; btn.dataset.name=n;
-    const ic=newTabType==='youtube'?'📺':newTabType==='website'?'🌐':'📄';
-    btn.innerHTML=`<span class="tab-icon">${ic}</span><span class="tab-name">${n}</span><div class="tab-delete-btn">✕</div>`;
-    document.getElementById('addTabBtn').before(btn);
-    const d=document.createElement('div'); d.className='tab-content'; d.id=id;
-    d.innerHTML=createTabContent(newTabType,n,u);
-    document.getElementById('mainContent').appendChild(d);
-    btn.click(); closeModal(); saveAll();
-  };
-  function showErr(iframe,url){const p=iframe.previousElementSibling;if(p){p.innerHTML=`<div style="font-size:40px;margin-bottom:10px;">⚠️</div><p>الموقع يمنع التضمين</p><button class="iframe-open-btn" onclick="window.open('${url}','_blank')">🔗 فتح</button>`;p.style.display='flex';iframe.style.display='none';}}
+  function undo() { if (strokes.length > 0) { strokes.pop(); redraw(); saveDrawing(); } }
+  function clearAll() { if (confirm('مسح كل الرسومات؟')) { strokes = []; redraw(); saveDrawing(); } }
+  document.getElementById('undoBtn').onclick = undo;
+  document.getElementById('clearBtn').onclick = clearAll;
 
-  // ===== OBJECTIVES SYSTEM =====
+  function saveDrawing() { try { localStorage.setItem('drawing_' + STORAGE_KEY, JSON.stringify({ strokes, timestamp: Date.now() })); } catch(e) { console.warn('حفظ فشل:', e); } }
+  function loadDrawing() { try { const saved = localStorage.getItem('drawing_' + STORAGE_KEY); if (saved) { const data = JSON.parse(saved); if (data.strokes?.length) { strokes = data.strokes; redraw(); } } } catch(e) { console.warn('تحميل فشل:', e); } }
+
+  // ===== نظام الأهداف =====
   function renderObjectives() {
     objectivesContainer.innerHTML = '';
     objectives.forEach((obj, index) => {
       const item = document.createElement('div');
       item.className = 'accordion-item' + (obj.open ? ' open' : '');
       item.dataset.id = obj.id;
-      item.innerHTML = `
-        <div class="accordion-header">
-          <div class="obj-title">
-            <span class="obj-icon">🎯</span>
-            <span class="obj-text" contenteditable="true">${obj.title}</span>
-          </div>
-          <div class="accordion-actions">
-            <span class="obj-number">${index+1}</span>
-            <button class="obj-del-btn" title="حذف">✖</button>
-            <span class="accordion-arrow">▼</span>
-          </div>
-        </div>
-        <div class="accordion-body">
-          <div class="content-box" contenteditable="true">${obj.content}</div>
-        </div>
-      `;
-      
-      // FIXED: Separate toggle logic to avoid conflict with editable text
-      const header = item.querySelector('.accordion-header');
-      header.addEventListener('click', (e) => {
-        if(e.target.closest('.obj-text')) return; // Don't toggle if editing text
-        item.classList.toggle('open');
-        obj.open = item.classList.contains('open');
-        saveObjectives();
-      });
-
-      // FIXED: Direct listeners for edits
+      item.innerHTML = `<div class="accordion-header"><div class="obj-title"><span class="obj-icon">🎯</span><span class="obj-text" contenteditable="true">${obj.title}</span></div><div class="accordion-actions"><span class="obj-number">${index+1}</span><button class="obj-del-btn" title="حذف">✖</button><span class="accordion-arrow">▼</span></div></div><div class="accordion-body"><div class="content-box" contenteditable="true">${obj.content}</div></div>`;
+      item.querySelector('.accordion-header').addEventListener('click', (e) => { if(e.target.closest('.obj-text')) return; item.classList.toggle('open'); obj.open = item.classList.contains('open'); saveObjectives(); });
       item.querySelector('.obj-text').addEventListener('input', e => { obj.title = e.target.innerText; saveObjectives(); });
       item.querySelector('.content-box').addEventListener('input', e => { obj.content = e.target.innerHTML; saveObjectives(); });
-      
-      // Delete objective
-      item.querySelector('.obj-del-btn').addEventListener('click', (e) => {
-        e.stopPropagation();
-        if(confirm('حذف هذا الهدف؟')) {
-          objectives = objectives.filter(o => o.id !== obj.id);
-          renderObjectives(); saveObjectives();
-        }
-      });
-
+      item.querySelector('.obj-del-btn').addEventListener('click', (e) => { e.stopPropagation(); if(confirm('حذف هذا الهدف؟')) { objectives = objectives.filter(o => o.id !== obj.id); renderObjectives(); saveObjectives(); } });
       objectivesContainer.appendChild(item);
     });
   }
+  document.getElementById('addObjectiveBtn').onclick = () => { objectives.push({ id: 'obj-' + Date.now(), title: 'الهدف ' + (objectives.length + 1), content: 'اكتب هنا...', open: true }); renderObjectives(); saveObjectives(); };
+  function saveObjectives() { const d = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); d.objectives = objectives; localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); }
+  function loadObjectives() { const d = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); objectives = d.objectives?.length ? d.objectives : [{ id:'obj-1', title:'الهدف الأول', content:'اكتب...', open:true }, { id:'obj-2', title:'الهدف الثاني', content:'اكتب...', open:false }]; renderObjectives(); }
 
-  document.getElementById('addObjectiveBtn').onclick = () => {
-    const id = 'obj-' + Date.now();
-    objectives.push({ id, title: 'الهدف ' + (objectives.length + 1), content: 'اكتب الوصف هنا...', open: true });
-    renderObjectives(); saveObjectives();
+  // ===== نظام التبويبات - ✅ مُصلح تماماً =====
+  function switchToTab(tabId) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+    const content = document.getElementById('tab-' + tabId);
+    if (btn) btn.classList.add('active');
+    if (content) content.classList.add('active');
+  }
+
+  document.getElementById('tabsContainer').addEventListener('click', e => {
+    const del = e.target.closest('.tab-delete-btn');
+    const ctrl = e.target.closest('.tab-ctrl-btn');
+    const tab = e.target.closest('.tab-btn');
+    if (del) { e.stopPropagation(); if(confirm('حذف التبويب؟')) { const b = del.closest('.tab-btn'); const tabId = b.dataset.tab; document.getElementById('tab-'+tabId)?.remove(); b.remove(); const firstTab = document.querySelector('.tab-btn[data-tab]'); if (firstTab) switchToTab(firstTab.dataset.tab); saveAll(); } return; }
+    if (ctrl) return;
+    if (tab) { switchToTab(tab.dataset.tab); }
+  });
+
+  // ===== النافذة المنبثقة - ✅ مُصلحة لمنع التجمد =====
+  function closeModal() { 
+    document.getElementById('addTabModal').classList.remove('show');
+    document.getElementById('newTabName').value = '';
+    document.getElementById('newTabUrl').value = '';
+  }
+  
+  document.getElementById('addTabBtn').onclick = () => {
+    document.getElementById('addTabModal').classList.add('show');
+    selectTabType(document.querySelector('.modal-type-btn'));
+  };
+  document.getElementById('modalCancelBtn').onclick = closeModal;
+  document.querySelector('.modal-overlay').addEventListener('click', e => { if(e.target === e.currentTarget) closeModal(); });
+
+  function selectTabType(btn) {
+    document.querySelectorAll('.modal-type-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    newTabType = btn.dataset.type;
+    const input = document.getElementById('newTabUrl');
+    if(newTabType === 'text') { input.style.display = 'none'; } 
+    else { input.style.display = 'block'; input.placeholder = newTabType === 'youtube' ? 'رابط يوتيوب' : 'https://example.com'; }
+  }
+  document.querySelectorAll('.modal-type-btn').forEach(b => b.onclick = () => selectTabType(b));
+
+  // ===== معالجة يوتيوب والمواقع =====
+  function getYoutubeEmbed(url) { 
+    if(!url) return null; 
+    const patterns = [/youtu\.be\/([a-zA-Z0-9_-]{11})/, /youtube\.com\/watch\?v=([a-zA-Z0-9_-]{11})/, /youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/];
+    for(let p of patterns) { const m = url.match(p); if(m) return `https://www.youtube.com/embed/${m[1]}?rel=0`; }
+    return null; 
+  }
+
+  function createTabContent(type, name, url) {
+    if(type === 'text') return `<div class="content-box" contenteditable="true"><p>${name}</p></div>`;
+    if(type === 'youtube') {
+      const embed = getYoutubeEmbed(url);
+      if(embed) return `<div class="iframe-container"><div class="iframe-placeholder" style="display:flex;"><div style="font-size:40px;margin-bottom:10px;">📺</div><p>جاري التحميل...</p></div><iframe src="${embed}" allowfullscreen onload="this.previousElementSibling.style.display='none'"></iframe></div>`;
+      return `<div class="iframe-container"><div class="iframe-placeholder" style="display:flex;"><div style="font-size:40px;margin-bottom:10px;">❌</div><p>رابط غير صحيح</p><button class="iframe-open-btn" onclick="window.open('${url.replace(/'/g,"\\'")}','_blank')">فتح</button></div></div>`;
+    }
+    if(type === 'website') {
+      const finalUrl = url.startsWith('http') ? url : 'https://' + url;
+      return `<div class="iframe-container"><div class="iframe-placeholder" style="display:flex;"><div style="font-size:40px;margin-bottom:10px;">🌐</div><p>جاري التحميل...</p><button class="iframe-open-btn" onclick="window.open('${finalUrl.replace(/'/g,"\\'")}','_blank')">🔗 فتح</button></div><iframe src="${finalUrl}" allowfullscreen onload="this.previousElementSibling.style.display='none'"></iframe></div>`;
+    }
+    return '';
+  }
+
+  // ✅ إضافة تبويب جديد - محاطة بـ try/catch
+  document.getElementById('modalConfirmBtn').onclick = function() {
+    try {
+      const name = document.getElementById('newTabName').value.trim() || 'تبويب جديد';
+      const url = document.getElementById('newTabUrl').value.trim();
+      const tabId = 'tab-' + Date.now();
+      
+      const btn = document.createElement('button'); 
+      btn.className = 'tab-btn'; 
+      btn.dataset.tab = tabId.split('-')[1]; 
+      btn.dataset.type = newTabType; 
+      btn.dataset.url = url; 
+      btn.dataset.name = name;
+      const icon = newTabType === 'youtube' ? '📺' : newTabType === 'website' ? '🌐' : '📄';
+      btn.innerHTML = `<span class="tab-icon">${icon}</span><span class="tab-name">${name}</span><div class="tab-delete-btn">✕</div>`;
+      document.getElementById('addTabBtn').before(btn);
+      
+      const contentDiv = document.createElement('div'); 
+      contentDiv.className = 'tab-content'; 
+      contentDiv.id = 'tab-' + tabId.split('-')[1];
+      contentDiv.innerHTML = createTabContent(newTabType, name, url);
+      document.getElementById('mainContent').appendChild(contentDiv);
+      
+      switchToTab(tabId.split('-')[1]);
+      closeModal();
+      saveAll();
+    } catch(err) {
+      console.error('خطأ في إضافة التبويب:', err);
+      alert('حدث خطأ غير متوقع. جرب مرة أخرى.');
+      closeModal();
+    }
   };
 
-  function saveObjectives() { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}'), objectives })); }
-  function loadObjectives() {
-    const d = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    objectives = d.objectives?.length ? d.objectives : [
-      { id:'obj-1', title:'الهدف الأول', content:'اكتب هنا...', open:true },
-      { id:'obj-2', title:'الهدف الثاني', content:'اكتب هنا...', open:false },
-      { id:'obj-3', title:'الهدف الثالث', content:'اكتب هنا...', open:false }
-    ];
-    renderObjectives();
-  }
-
-  // === SAVE/LOAD ALL ===
+  // ===== حفظ/تحميل الكل =====
   function saveAll() {
-    const t=[]; document.querySelectorAll('.tab-btn[data-tab]').forEach(b=>{ if(b.dataset.tab!=='objectives') t.push({id:b.dataset.tab,name:b.dataset.name,type:b.dataset.type,url:b.dataset.url}); });
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({tabs:t, title:document.getElementById('lessonTitle').innerText, objectives}));
+    const tabs = []; 
+    document.querySelectorAll('.tab-btn[data-tab]').forEach(btn => { 
+      if(btn.dataset.tab !== 'objectives') tabs.push({ id: btn.dataset.tab, name: btn.dataset.name, type: btn.dataset.type, url: btn.dataset.url });
+    });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ tabs, title: document.getElementById('lessonTitle').innerText, objectives }));
   }
+  
   function loadAll() {
     loadObjectives();
-    const d = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    if(d.title) document.getElementById('lessonTitle').innerText = d.title;
-    if(d.tabs?.length) {
-      d.tabs.forEach(t=>{
-        const b=document.createElement('button'); b.className='tab-btn'; b.dataset.tab=t.id; b.dataset.type=t.type; b.dataset.url=t.url; b.dataset.name=t.name;
-        const ic=t.type==='youtube'?'📺':t.type==='website'?'🌐':'📄';
-        b.innerHTML=`<span class="tab-icon">${ic}</span><span class="tab-name">${t.name}</span><div class="tab-delete-btn">✕</div>`;
-        document.getElementById('addTabBtn').before(b);
-        const dv=document.createElement('div'); dv.className='tab-content'; dv.id=t.id; dv.innerHTML=createTabContent(t.type,t.name,t.url);
-        document.getElementById('mainContent').appendChild(dv);
-      });
-    }
+    try {
+      const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      if(data.title) document.getElementById('lessonTitle').innerText = data.title;
+      if(data.tabs?.length) {
+        data.tabs.forEach(tab => {
+          const btn = document.createElement('button'); 
+          btn.className = 'tab-btn'; 
+          btn.dataset.tab = tab.id; 
+          btn.dataset.type = tab.type; 
+          btn.dataset.url = tab.url; 
+          btn.dataset.name = tab.name;
+          const icon = tab.type === 'youtube' ? '📺' : tab.type === 'website' ? '🌐' : '📄';
+          btn.innerHTML = `<span class="tab-icon">${icon}</span><span class="tab-name">${tab.name}</span><div class="tab-delete-btn">✕</div>`;
+          document.getElementById('addTabBtn').before(btn);
+          const contentDiv = document.createElement('div'); 
+          contentDiv.className = 'tab-content'; 
+          contentDiv.id = 'tab-' + tab.id; 
+          contentDiv.innerHTML = createTabContent(tab.type, tab.name, tab.url);
+          document.getElementById('mainContent').appendChild(contentDiv);
+        });
+      }
+    } catch(e) { console.warn('تحميل التبويبات فشل:', e); }
   }
+  
   document.getElementById('lessonTitle').addEventListener('input', saveAll);
 
-  // === PEN CONTROLS ===
-  function updateState() {
-    canvas.classList.toggle('active', active);
-    penCursor.classList.toggle('active', active);
-    penStopContainer.classList.toggle('show', active);
-    penToggle.classList.toggle('active', active);
-    eraserBtn.classList.toggle('active', erasing);
-  }
-
-  penToggle.onclick = () => { active = !active; erasing = false; updateState(); };
-  
-  penStopBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    active = false; erasing = false; updateState();
-  });
-
-  eraserBtn.onclick = () => { if(active){ erasing = !erasing; updateState(); } };
-  document.getElementById('panelToggle').onclick = () => document.getElementById('bottomPanel').classList.toggle('open');
-  sizeSlider.oninput = () => { size = parseInt(sizeSlider.value); sizeDisplay.textContent = size; };
-
-  document.querySelectorAll('.ww-color').forEach(dot => {
-    dot.onclick = () => {
-      color = dot.dataset.color; erasing = false; updateState();
-      document.querySelectorAll('.ww-color').forEach(d=>d.classList.remove('active'));
-      dot.classList.add('active');
-    };
-  });
-  document.getElementById('colorPicker').onchange = (e) => {
-    color = e.target.value; erasing = false; updateState();
-    document.querySelectorAll('.ww-color').forEach(d=>d.classList.remove('active'));
+  // === وظائف الهيدر ===
+  document.getElementById('btnCollapseHeader').onclick = function() {
+    document.body.classList.toggle('header-collapsed');
+    this.textContent = document.body.classList.contains('header-collapsed') ? '⬇' : '⬆';
   };
+  document.getElementById('headerStrip').onclick = () => document.getElementById('btnCollapseHeader').click();
+  document.getElementById('btnFullscreen').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{}); };
+  document.getElementById('panelToggle').onclick = () => document.getElementById('bottomPanel').classList.toggle('open');
 
-  // === DRAWING ENGINE ===
-  function start(e) { if(!active) return; drawing=true; const p=e.touches?e.touches[0]:e; lastX=p.clientX; lastY=p.clientY; currentStroke=[{x:lastX,y:lastY,c:erasing?'#eraser':color,s:size,e:erasing}]; }
-  function move(e) { const p=e.touches?e.touches[0]:e; penCursor.style.left=p.clientX+'px'; penCursor.style.top=p.clientY+'px'; if(!drawing||!active) return; e.preventDefault(); ctx.beginPath(); ctx.moveTo(lastX,lastY); ctx.lineTo(p.clientX,p.clientY); if(erasing){ ctx.globalCompositeOperation='destination-out'; ctx.lineWidth=size*5; } else { ctx.globalCompositeOperation='source-over'; ctx.strokeStyle=color; ctx.lineWidth=size; ctx.shadowBlur=3; ctx.shadowColor=color; } ctx.stroke(); currentStroke.push({x:p.clientX,y:p.clientY,c:erasing?'#eraser':color,s:size,e:erasing}); lastX=p.clientX; lastY=p.clientY; }
-  function end() { if(drawing){ strokes.push(currentStroke); currentStroke=[]; drawing=false; ctx.beginPath(); ctx.globalCompositeOperation='source-over'; ctx.shadowBlur=0; } }
-
-  canvas.addEventListener('mousedown', start); canvas.addEventListener('mousemove', move); canvas.addEventListener('mouseup', end);
-  canvas.addEventListener('touchstart', start, {passive:false}); canvas.addEventListener('touchmove', move, {passive:false}); canvas.addEventListener('touchend', end);
-
-  function redraw() { ctx.clearRect(0,0,canvas.width,canvas.height); strokes.forEach(s=>{ if(s.length<2) return; ctx.beginPath(); ctx.moveTo(s[0].x,s[0].y); for(let i=1;i<s.length;i++){ ctx.lineTo(s[i].x,s[i].y); ctx.globalCompositeOperation=s[i].e?'destination-out':'source-over'; ctx.strokeStyle=s[i].e?'black':s[i].c; ctx.lineWidth=s[i].e?s[i].s*5:s[i].s; ctx.stroke(); ctx.beginPath(); ctx.moveTo(s[i].x,s[i].y); } }); ctx.globalCompositeOperation='source-over'; }
-
-  document.getElementById('undoBtn').onclick = () => { if(strokes.length){ strokes.pop(); redraw(); } };
-  document.getElementById('clearBtn').onclick = () => { strokes=[]; redraw(); };
-
-  document.addEventListener('keydown', e => {
-    if(e.key==='Escape' && active) { active=false; erasing=false; updateState(); }
-    if(e.ctrlKey && e.key==='z') { e.preventDefault(); document.getElementById('undoBtn').click(); }
-  });
-
-  window.addEventListener('load', loadAll);
+  // === التهيئة ===
+  function init() {
+    loadAll();
+    loadDrawing();
+    updateUI();
+    setInterval(() => { if(strokes.length > 0) saveDrawing(); }, 30000);
+  }
+  window.addEventListener('load', init);
 </script>
 </body>
 </html>
